@@ -10,8 +10,8 @@ jobs:
       - name: Maximize Build Space
         uses: easimon/maximize-build-space@master
         with:
-          root-reserve-mb: 4096
-          swap-size-mb: 4096
+          root-reserve-mb: 20480
+          swap-size-mb: 2048
           remove-dotnet: 'true'
           remove-android: 'true'
           remove-haskell: 'true'
@@ -26,7 +26,9 @@ jobs:
 
       - name: Sync TWRP Manifest
         run: |
-          mkdir -p ~/twrp && cd ~/twrp
+          sudo mkdir -p /mnt/twrp
+          sudo chown -R $USER:$USER /mnt/twrp
+          cd /mnt/twrp
           git config --global user.name "Builder"
           git config --global user.email "builder@example.com"
           repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
@@ -35,16 +37,16 @@ jobs:
       - name: Clone Device Tree
         uses: actions/checkout@v4
         with:
-          path: twrp/device/nubia/P820F05
+          path: device_tree
 
       - name: Move Device Tree to TWRP Dir
         run: |
-          mkdir -p ~/twrp/device/nubia
-          mv twrp/device/nubia/P820F05 ~/twrp/device/nubia/P820F05
+          mkdir -p /mnt/twrp/device/nubia
+          mv device_tree /mnt/twrp/device/nubia/P820F05
 
       - name: Build TWRP
         run: |
-          cd ~/twrp
+          cd /mnt/twrp
           export ALLOW_MISSING_DEPENDENCIES=true
           source build/envsetup.sh
           lunch twrp_P820F05-eng
@@ -54,4 +56,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TWRP-P820F05-vendor_boot
-          path: ~/twrp/out/target/product/P820F05/vendor_boot.img
+          path: /mnt/twrp/out/target/product/P820F05/vendor_boot.img
