@@ -105,6 +105,7 @@ jobs:
           export USE_CCACHE=1
           export CCACHE_EXEC=/usr/bin/ccache
           ccache -M 10G
+          sed -i 's|rsync -a --exclude=sdcard|rm -rf $(TARGET_RECOVERY_ROOT_OUT)/vendor \&\& rsync -a --force --exclude=sdcard|g' build/make/core/Makefile
           lunch ${{ inputs.MAKEFILE_NAME }}-eng
           rm -rf out/target/product/${{ inputs.DEVICE_NAME }}/recovery \
                  out/target/product/${{ inputs.DEVICE_NAME }}/root \
