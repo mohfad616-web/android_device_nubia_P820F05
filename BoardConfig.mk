@@ -52,7 +52,6 @@ BOARD_UNISOC_DYNAMIC_PARTITIONS_PARTITION_LIST := \
     odm \
     product \
     vendor_dlkm \
-    system_dlkm
 
 # File systems
 TARGET_USERIMAGES_USE_EXT4 := true
