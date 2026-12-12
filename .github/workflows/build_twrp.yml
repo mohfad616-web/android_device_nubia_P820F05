@@ -106,7 +106,13 @@ jobs:
           export CCACHE_EXEC=/usr/bin/ccache
           ccache -M 10G
           lunch ${{ inputs.MAKEFILE_NAME }}-eng
-          rm -rf out/target/product/${{ inputs.DEVICE_NAME }}/recovery out/target/product/${{ inputs.DEVICE_NAME }}/obj/PACKAGING/recovery_intermediates
+          rm -rf out/target/product/${{ inputs.DEVICE_NAME }}/recovery \
+                 out/target/product/${{ inputs.DEVICE_NAME }}/root \
+                 out/target/product/${{ inputs.DEVICE_NAME }}/obj/PACKAGING/recovery_intermediates \
+                 out/target/product/${{ inputs.DEVICE_NAME }}/obj/ETC/recovery.fstab_intermediates
+          if [ -d "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor" ] && [ ! -L "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor" ]; then
+            rm -rf "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor"
+          fi
           mka ${{ inputs.BUILD_TARGET }}image -j4
 
       - name: Upload to Release
