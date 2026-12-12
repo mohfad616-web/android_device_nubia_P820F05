@@ -30,10 +30,10 @@ BOARD_MKBOOTIMG_ARGS += \
     --pagesize $(BOARD_KERNEL_PAGESIZE) \
     --kernel_offset $(BOARD_KERNEL_OFFSET) \
     --ramdisk_offset $(BOARD_RAMDISK_OFFSET) \
-    --tags_offset $(BOARD_KERNEL_TAGS_OFFSET) \
-    --dtb_offset $(BOARD_DTB_OFFSET)
+    --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
 
 BOARD_PREBUILT_DTBIMAGE_DIR := $(LOCAL_PATH)/prebuilt
+BOARD_INCLUDE_DTB_IN_BOOTIMG := true
 BOARD_INCLUDE_RECOVERY_DTBO := true
 
 # Partitions
