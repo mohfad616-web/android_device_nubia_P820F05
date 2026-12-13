@@ -1,4 +1,4 @@
-# Android fstab file for TWRP (nubia P820F05 / Z2465N)
+# Android fstab file for OrangeFox / TWRP (nubia P820F05 / Z2465N)
 # <src>                                         <mnt_point>         <type>  <mnt_flags and options>                                                                                                                               <fs_mgr_flags>
 system                                          /system             erofs   ro                                                                                                                                                    wait,slotselect,logical,first_stage_mount
 system                                          /system             ext4    ro,barrier=1                                                                                                                                          wait,slotselect,logical,first_stage_mount
