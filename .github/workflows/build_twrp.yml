@@ -8,9 +8,9 @@ on:
         required: true
         default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'OrangeFox Branch (fox_12.1 recommended for lower disk usage)'
+        description: 'OrangeFox Branch (e.g. fox_16.0 or auto)'
         required: true
-        default: 'fox_12.1'
+        default: 'fox_16.0'
       DEVICE_PATH:
         description: 'DEVICE_PATH'
         required: true
@@ -40,7 +40,7 @@ jobs:
       - name: Free Disk Space
         run: |
           df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules || true
           sudo apt-get clean
           df -h
 
@@ -54,12 +54,6 @@ jobs:
             build-essential libgtk-3-dev libglu1-mesa-dev freeglut3-dev git libxml2 lzop pngcrush schedtool squashfs-tools \
             imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 python-is-python3 tar curl unzip
           sudo apt-get clean
-
-      - name: Install OpenJDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '11'
 
       - name: Install repo
         run: |
