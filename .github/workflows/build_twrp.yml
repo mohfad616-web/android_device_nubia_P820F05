@@ -3,12 +3,8 @@ name: OrangeFox Recovery Build
 on:
   workflow_dispatch:
     inputs:
-      MANIFEST_URL:
-        description: 'MANIFEST_URL'
-        required: true
-        default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'MANIFEST_BRANCH'
+        description: 'OrangeFox Branch (fox_12.1 or fox_14.1)'
         required: true
         default: 'fox_12.1'
       DEVICE_PATH:
@@ -48,7 +44,7 @@ jobs:
             libc6-dev lib32ncurses-dev x11proto-core-dev libx11-dev tree lib32z-dev libgl1-mesa-dev libxml2-utils \
             xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libsdl1.2-dev \
             build-essential libgtk-3-dev libglu1-mesa-dev freeglut3-dev git libxml2 lzop pngcrush schedtool squashfs-tools \
-            imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 tar
+            imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 python-is-python3 tar curl unzip
 
       - name: Install OpenJDK
         uses: actions/setup-java@v4
@@ -59,7 +55,7 @@ jobs:
       - name: Install repo
         run: |
           mkdir -p ~/bin
-          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+x ~/bin/repo
           sudo ln -sf ~/bin/repo /usr/bin/repo
 
@@ -72,7 +68,7 @@ jobs:
             ccache-fox-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-
             ccache-fox-
 
-      - name: Initialize repo
+      - name: Sync OrangeFox Sources
         id: pwd
         run: |
           mkdir -p workspace
@@ -80,17 +76,14 @@ jobs:
           echo "workspace-folder=$(pwd)" >> $GITHUB_OUTPUT
           git config --global user.name "MustafaDev"
           git config --global user.email "mustafa@example.com"
-          repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
-
-      - name: Repo Sync
-        working-directory: workspace
-        run: |
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
+          git clone https://gitlab.com/OrangeFox/sync.git orangefox_sync
+          cd orangefox_sync
+          ./orangefox_sync.sh --branch ${{ inputs.MANIFEST_BRANCH }} --path ${{ github.workspace }}/workspace/fox_src
 
       - name: Copy Device Tree to Workspace
         run: |
-          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/${{ inputs.DEVICE_PATH }}
-          cp -r prebuilt recovery *.mk *.sh ${{ steps.pwd.outputs.workspace-folder }}/${{ inputs.DEVICE_PATH }}/
+          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}
+          cp -r prebuilt recovery *.mk *.sh ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}/
 
       - name: Set Swap Space
         uses: pierotofy/set-swap-space@master
@@ -98,7 +91,7 @@ jobs:
           swap-size-gb: 14
 
       - name: Building OrangeFox
-        working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+        working-directory: ${{ steps.pwd.outputs.workspace-folder }}/fox_src
         run: |
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
@@ -111,10 +104,10 @@ jobs:
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mka ${{ inputs.BUILD_TARGET }}image -j4
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
-          mkdir -p release_assets
+          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/release_assets
           for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
             if [ -s "$f" ]; then
-              cp -f "$f" release_assets/
+              cp -f "$f" ${{ steps.pwd.outputs.workspace-folder }}/release_assets/
             fi
           done
 
