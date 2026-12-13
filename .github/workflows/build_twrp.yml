@@ -114,6 +114,8 @@ jobs:
           if [ -d "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor" ] && [ ! -L "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor" ]; then
             rm -rf "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor"
           fi
+          mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
+          cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mka ${{ inputs.BUILD_TARGET }}image -j4
 
       - name: Upload to Release
