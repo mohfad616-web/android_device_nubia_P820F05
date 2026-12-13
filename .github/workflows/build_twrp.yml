@@ -3,8 +3,12 @@ name: OrangeFox Recovery Build
 on:
   workflow_dispatch:
     inputs:
+      MANIFEST_URL:
+        description: 'MANIFEST_URL'
+        required: true
+        default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'OrangeFox Branch (fox_12.1 or fox_14.1)'
+        description: 'OrangeFox Branch (fox_12.1)'
         required: true
         default: 'fox_12.1'
       DEVICE_PATH:
@@ -71,17 +75,19 @@ jobs:
       - name: Sync OrangeFox Sources
         id: pwd
         run: |
-          mkdir -p workspace
-          cd workspace
-          echo "workspace-folder=$(pwd)" >> $GITHUB_OUTPUT
+          set -e
+          mkdir -p workspace/fox_src
+          echo "workspace-folder=$(pwd)/workspace" >> $GITHUB_OUTPUT
           git config --global user.name "MustafaDev"
           git config --global user.email "mustafa@example.com"
-          git clone https://gitlab.com/OrangeFox/sync.git orangefox_sync
-          cd orangefox_sync
-          ./orangefox_sync.sh --branch ${{ inputs.MANIFEST_BRANCH }} --path ${{ github.workspace }}/workspace/fox_src
+          cd workspace/fox_src
+          repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
+          ls -la build/envsetup.sh
 
       - name: Copy Device Tree to Workspace
         run: |
+          set -e
           mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}
           cp -r prebuilt recovery *.mk *.sh ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}/
 
@@ -93,6 +99,7 @@ jobs:
       - name: Building OrangeFox
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}/fox_src
         run: |
+          set -e
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=1
