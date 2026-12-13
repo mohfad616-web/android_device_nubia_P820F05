@@ -8,9 +8,9 @@ on:
         required: true
         default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'OrangeFox Branch (fox_12.1)'
+        description: 'OrangeFox Branch (use auto for default branch)'
         required: true
-        default: 'fox_12.1'
+        default: 'auto'
       DEVICE_PATH:
         description: 'DEVICE_PATH'
         required: true
@@ -80,8 +80,14 @@ jobs:
           echo "workspace-folder=$(pwd)/workspace" >> $GITHUB_OUTPUT
           git config --global user.name "MustafaDev"
           git config --global user.email "mustafa@example.com"
+          echo "=== Available branches on Manifest.git ==="
+          git ls-remote --heads ${{ inputs.MANIFEST_URL }} || true
           cd workspace/fox_src
-          repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+          if [ -z "${{ inputs.MANIFEST_BRANCH }}" ] || [ "${{ inputs.MANIFEST_BRANCH }}" = "auto" ]; then
+            repo init --depth=1 -u ${{ inputs.MANIFEST_URL }}
+          else
+            repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+          fi
           repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
           ls -la build/envsetup.sh
 
