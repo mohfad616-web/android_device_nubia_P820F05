@@ -8,9 +8,9 @@ on:
         required: true
         default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'OrangeFox Branch (use auto for default branch)'
+        description: 'OrangeFox Branch (e.g. fox_16.0 or auto)'
         required: true
-        default: 'auto'
+        default: 'fox_16.0'
       DEVICE_PATH:
         description: 'DEVICE_PATH'
         required: true
@@ -72,6 +72,11 @@ jobs:
             ccache-fox-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-
             ccache-fox-
 
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 14
+
       - name: Sync OrangeFox Sources
         id: pwd
         run: |
@@ -80,15 +85,27 @@ jobs:
           echo "workspace-folder=$(pwd)/workspace" >> $GITHUB_OUTPUT
           git config --global user.name "MustafaDev"
           git config --global user.email "mustafa@example.com"
-          echo "=== Available branches on Manifest.git ==="
-          git ls-remote --heads ${{ inputs.MANIFEST_URL }} || true
+          git config --global http.postBuffer 524288000
+          git config --global http.lowSpeedLimit 0
+          git config --global http.lowSpeedTime 999999
+
           cd workspace/fox_src
           if [ -z "${{ inputs.MANIFEST_BRANCH }}" ] || [ "${{ inputs.MANIFEST_BRANCH }}" = "auto" ]; then
-            repo init --depth=1 -u ${{ inputs.MANIFEST_URL }}
+            repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }}
           else
-            repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+            repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
           fi
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
+
+          for i in 1 2 3; do
+            echo "=== Repo sync attempt $i ==="
+            if repo sync -c -j2 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
+              break
+            fi
+            if [ "$i" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 10
+          done
           ls -la build/envsetup.sh
 
       - name: Copy Device Tree to Workspace
@@ -96,11 +113,6 @@ jobs:
           set -e
           mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}
           cp -r prebuilt recovery *.mk *.sh ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}/
-
-      - name: Set Swap Space
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 14
 
       - name: Building OrangeFox
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}/fox_src
