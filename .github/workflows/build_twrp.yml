@@ -1,4 +1,4 @@
-name: Recovery Build
+name: OrangeFox Recovery Build
 
 on:
   workflow_dispatch:
@@ -6,11 +6,11 @@ on:
       MANIFEST_URL:
         description: 'MANIFEST_URL'
         required: true
-        default: 'https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp'
+        default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
         description: 'MANIFEST_BRANCH'
         required: true
-        default: 'twrp-12.1'
+        default: 'fox_12.1'
       DEVICE_PATH:
         description: 'DEVICE_PATH'
         required: true
@@ -67,10 +67,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-twrp-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-${{ github.run_id }}
+          key: ccache-fox-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-${{ github.run_id }}
           restore-keys: |
-            ccache-twrp-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-
-            ccache-twrp-
+            ccache-fox-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-
+            ccache-fox-
 
       - name: Initialize repo
         id: pwd
@@ -97,7 +97,7 @@ jobs:
         with:
           swap-size-gb: 14
 
-      - name: Building recovery
+      - name: Building OrangeFox
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
         run: |
           source build/envsetup.sh
@@ -105,18 +105,12 @@ jobs:
           export USE_CCACHE=1
           export CCACHE_EXEC=/usr/bin/ccache
           ccache -M 10G
-          sed -i 's|rsync -a --exclude=sdcard|rm -rf $(TARGET_RECOVERY_ROOT_OUT)/vendor \&\& rsync -a --force --exclude=sdcard|g' build/make/core/Makefile
+          source ${{ inputs.DEVICE_PATH }}/vendorsetup.sh
           lunch ${{ inputs.MAKEFILE_NAME }}-eng
-          rm -rf out/target/product/${{ inputs.DEVICE_NAME }}/recovery \
-                 out/target/product/${{ inputs.DEVICE_NAME }}/root \
-                 out/target/product/${{ inputs.DEVICE_NAME }}/obj/PACKAGING/recovery_intermediates \
-                 out/target/product/${{ inputs.DEVICE_NAME }}/obj/ETC/recovery.fstab_intermediates
-          if [ -d "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor" ] && [ ! -L "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor" ]; then
-            rm -rf "out/target/product/${{ inputs.DEVICE_NAME }}/recovery/root/vendor"
-          fi
           mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mka ${{ inputs.BUILD_TARGET }}image -j4
+          cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mkdir -p release_assets
           for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
             if [ -s "$f" ]; then
@@ -128,7 +122,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: workspace/release_assets/*
-          name: ${{ inputs.DEVICE_NAME }}-${{ github.run_id }}
+          name: OrangeFox-${{ inputs.DEVICE_NAME }}-${{ github.run_id }}
           tag_name: ${{ github.run_id }}
           body: |
             Manifest: ${{ inputs.MANIFEST_BRANCH }}
