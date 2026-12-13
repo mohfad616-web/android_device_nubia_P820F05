@@ -117,15 +117,17 @@ jobs:
           mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mka ${{ inputs.BUILD_TARGET }}image -j4
+          mkdir -p release_assets
+          for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
+            if [ -s "$f" ]; then
+              cp -f "$f" release_assets/
+            fi
+          done
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            workspace/out/target/product/${{ inputs.DEVICE_NAME }}/vendor_boot.img
-            workspace/out/target/product/${{ inputs.DEVICE_NAME }}/ramdisk.img
-            workspace/out/target/product/${{ inputs.DEVICE_NAME }}/boot.img
-          fail_on_unmatched_files: false
+          files: workspace/release_assets/*
           name: ${{ inputs.DEVICE_NAME }}-${{ github.run_id }}
           tag_name: ${{ github.run_id }}
           body: |
