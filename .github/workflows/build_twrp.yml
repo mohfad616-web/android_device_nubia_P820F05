@@ -8,9 +8,9 @@ on:
         required: true
         default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'OrangeFox Branch (e.g. fox_16.0 or auto)'
+        description: 'OrangeFox Branch (fox_12.1 recommended for lower disk usage)'
         required: true
-        default: 'fox_16.0'
+        default: 'fox_12.1'
       DEVICE_PATH:
         description: 'DEVICE_PATH'
         required: true
@@ -37,8 +37,12 @@ jobs:
       - name: Check Out Device Tree
         uses: actions/checkout@v4
 
-      - name: Cleanup
-        uses: rokibhasansagar/slimhub_actions@main
+      - name: Free Disk Space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+          df -h
 
       - name: Prepare the environment
         run: |
@@ -49,6 +53,7 @@ jobs:
             xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libsdl1.2-dev \
             build-essential libgtk-3-dev libglu1-mesa-dev freeglut3-dev git libxml2 lzop pngcrush schedtool squashfs-tools \
             imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 python-is-python3 tar curl unzip
+          sudo apt-get clean
 
       - name: Install OpenJDK
         uses: actions/setup-java@v4
@@ -62,20 +67,6 @@ jobs:
           curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+x ~/bin/repo
           sudo ln -sf ~/bin/repo /usr/bin/repo
-
-      - name: Cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: ccache-fox-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-${{ github.run_id }}
-          restore-keys: |
-            ccache-fox-${{ inputs.DEVICE_NAME }}-${{ inputs.MANIFEST_BRANCH }}-
-            ccache-fox-
-
-      - name: Set Swap Space
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 14
 
       - name: Sync OrangeFox Sources
         id: pwd
@@ -98,6 +89,7 @@ jobs:
 
           for i in 1 2 3; do
             echo "=== Repo sync attempt $i ==="
+            df -h
             if repo sync -c -j2 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
               break
             fi
@@ -106,6 +98,8 @@ jobs:
             fi
             sleep 10
           done
+          rm -rf .repo/project-objects
+          df -h
           ls -la build/envsetup.sh
 
       - name: Copy Device Tree to Workspace
@@ -120,14 +114,11 @@ jobs:
           set -e
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
-          export USE_CCACHE=1
-          export CCACHE_EXEC=/usr/bin/ccache
-          ccache -M 10G
           source ${{ inputs.DEVICE_PATH }}/vendorsetup.sh
           lunch ${{ inputs.MAKEFILE_NAME }}-eng
           mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
-          mka ${{ inputs.BUILD_TARGET }}image -j4
+          mka ${{ inputs.BUILD_TARGET }}image -j2
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/release_assets
           for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
