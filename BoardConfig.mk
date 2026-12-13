@@ -26,7 +26,7 @@ BOARD_DTB_OFFSET := 0x01F00000
 BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_CMDLINE := console=ttyS1,115200n8 bootconfig
 
-BOARD_PREBUILT_DTBIMAGE_DIR := $(LOCAL_PATH)/prebuilt
+BOARD_PREBUILT_DTBIMAGE_DIR := device/nubia/P820F05/prebuilt
 BOARD_INCLUDE_DTB_IN_BOOTIMG := true
 BOARD_INCLUDE_RECOVERY_DTBO := true
 
@@ -36,7 +36,7 @@ BOARD_MKBOOTIMG_ARGS += \
     --kernel_offset $(BOARD_KERNEL_OFFSET) \
     --ramdisk_offset $(BOARD_RAMDISK_OFFSET) \
     --tags_offset $(BOARD_KERNEL_TAGS_OFFSET) \
-    --dtb $(LOCAL_PATH)/prebuilt/dtb.img
+    --dtb device/nubia/P820F05/prebuilt/dtb.img
 
 # Partitions
 BOARD_FLASH_BLOCK_SIZE := 262144
