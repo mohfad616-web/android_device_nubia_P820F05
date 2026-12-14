@@ -40,7 +40,7 @@ jobs:
       - name: Free Disk Space
         run: |
           df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules /usr/local/share/chromium || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules /usr/local/share/chromium /usr/share/swift || true
           sudo apt-get clean
           df -h
 
@@ -94,7 +94,9 @@ jobs:
             <remove-project name="platform/prebuilts/rust" />
             <remove-project name="platform/prebuilts/sdk" />
             <remove-project name="platform/prebuilts/clang/host/linux-x86" />
+            <remove-project name="platform/prebuilts/vndk/v33" />
             <remove-project name="platform/prebuilts/vndk/v34" />
+            <remove-project name="platform/prebuilts/vndk/v35" />
             <remove-project name="platform/sdk" />
           </manifest>
           EOF
