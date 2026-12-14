@@ -127,7 +127,7 @@ jobs:
               "platform/external/flutter",
               "platform/external/dart",
               "platform/external/nodejs",
-              "platform/cts",
+              "cts/",
               "platform/developers",
               "platform/development",
               "platform/pdk",
