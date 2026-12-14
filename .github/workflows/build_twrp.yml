@@ -128,7 +128,6 @@ jobs:
               "platform/external/dart",
               "platform/external/nodejs",
               "cts/",
-              "platform/developers",
               "platform/development",
               "platform/pdk",
               "platform/platform_testing",
