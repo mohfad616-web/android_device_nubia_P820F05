@@ -1,2 +1,1 @@
-add_lunch_combo omni_P820F05-userdebug
-add_lunch_combo omni_P820F05-eng
+# Device vendorsetup for P820F05
