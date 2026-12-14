@@ -93,19 +93,20 @@ jobs:
           <manifest>
             <remove-project name="platform/prebuilts/rust" />
             <remove-project name="platform/prebuilts/sdk" />
+            <remove-project name="platform/prebuilts/clang/host/linux-x86" />
           </manifest>
           EOF
 
           for i in 1 2 3; do
             echo "=== Repo sync attempt $i ==="
             df -h
-            if repo sync -c -j1 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
+            if timeout 900 repo sync -c -j4 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
               break
             fi
             if [ "$i" -eq 3 ]; then
               exit 1
             fi
-            sleep 10
+            sleep 5
           done
           rm -rf .repo/project-objects
           df -h
@@ -127,7 +128,7 @@ jobs:
           lunch ${{ inputs.MAKEFILE_NAME }}-eng
           mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
-          mka ${{ inputs.BUILD_TARGET }}image -j2
+          mka ${{ inputs.BUILD_TARGET }}image -j4
           cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
           mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/release_assets
           for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
