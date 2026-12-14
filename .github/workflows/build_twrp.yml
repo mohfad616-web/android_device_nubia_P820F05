@@ -10,7 +10,7 @@ on:
       MANIFEST_BRANCH:
         description: 'OrangeFox Branch (e.g. fox_16.0 or auto)'
         required: true
-        default: 'fox_16.0'
+        default: 'auto'
       DEVICE_PATH:
         description: 'DEVICE_PATH'
         required: true
@@ -40,7 +40,7 @@ jobs:
       - name: Free Disk Space
         run: |
           df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules /usr/local/share/chromium || true
           sudo apt-get clean
           df -h
 
@@ -94,21 +94,24 @@ jobs:
             <remove-project name="platform/prebuilts/rust" />
             <remove-project name="platform/prebuilts/sdk" />
             <remove-project name="platform/prebuilts/clang/host/linux-x86" />
+            <remove-project name="platform/prebuilts/vndk/v34" />
+            <remove-project name="platform/sdk" />
           </manifest>
           EOF
 
           for i in 1 2 3; do
             echo "=== Repo sync attempt $i ==="
             df -h
-            if timeout 900 repo sync -c -j4 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
+            if timeout 1200 repo sync -c -j2 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
+              rm -rf .repo/project-objects
               break
             fi
+            rm -rf .repo/project-objects
             if [ "$i" -eq 3 ]; then
               exit 1
             fi
             sleep 5
           done
-          rm -rf .repo/project-objects
           df -h
           ls -la build/envsetup.sh
 
