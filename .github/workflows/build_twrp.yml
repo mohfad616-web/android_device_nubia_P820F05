@@ -96,7 +96,6 @@ jobs:
             <remove-project name="platform/prebuilts/clang/host/linux-x86" />
             <remove-project name="platform/prebuilts/vndk/v33" />
             <remove-project name="platform/prebuilts/vndk/v34" />
-            <remove-project name="platform/prebuilts/vndk/v35" />
             <remove-project name="platform/sdk" />
           </manifest>
           EOF
