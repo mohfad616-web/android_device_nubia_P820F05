@@ -9,9 +9,9 @@ on:
         default: '12.1'
         type: choice
         options:
-          - 14.1
-          - 12.1
-          - 11.0
+          - '14.1'
+          - '12.1'
+          - '11.0'
       DEVICE_TREE:
         description: 'Custom Recovery Tree'
         required: true
@@ -55,7 +55,7 @@ on:
 jobs:
   build:
     name: Build OFRP by ${{ github.actor }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     if: github.event.repository.owner.id == github.event.sender.id
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -113,22 +113,25 @@ jobs:
           cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
           echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
-      - name: Check Manifest Branch
-        uses: haya14busa/action-cond@v1
-        id: fox_branch
-        with:
-          cond: ${{ github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' }}
-          if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && rm -rf out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery && mkdir -p out/target/product/${{ github.event.inputs.DEVICE_NAME }} && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img
-          if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && rm -rf out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery && mkdir -p out/target/product/${{ github.event.inputs.DEVICE_NAME }} && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img && mka ${{ github.event.inputs.BUILD_TARGET }}image && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img
-
       - name: Building OrangeFox
         run: |
+          set -o pipefail
           cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
           set +e
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_VENDOR_BOOT_RECOVERY=1
           set -e
-          ${{ steps.fox_branch.outputs.value }}
+          lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng
+          mka adbd ${{ github.event.inputs.BUILD_TARGET }}image -j3 2>&1 | tee ${GITHUB_WORKSPACE}/build.log
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Set Build Date # Output will be use in Release
         run: |
