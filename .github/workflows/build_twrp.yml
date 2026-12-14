@@ -1,110 +1,253 @@
-LOCAL_PATH := device/nubia/P820F05
+name: OrangeFox - Build
 
-# Architecture
-TARGET_ARCH := arm64
-TARGET_ARCH_VARIANT := armv8-a
-TARGET_CPU_ABI := arm64-v8a
-TARGET_CPU_ABI2 :=
-TARGET_CPU_VARIANT := generic
-TARGET_CPU_VARIANT_RUNTIME := cortex-a76
+on:
+  workflow_dispatch:
+    inputs:
+      MANIFEST_BRANCH:
+        description: 'OrangeFox Branch'
+        required: true
+        default: '12.1'
+        type: choice
+        options:
+          - '14.1'
+          - '12.1'
+          - '11.0'
+      DEVICE_TREE:
+        description: 'Custom Recovery Tree'
+        required: true
+        default: 'https://github.com/mohfad616-web/android_device_nubia_P820F05'
+      DEVICE_TREE_BRANCH:
+        description: 'Custom Recovery Tree Branch'
+        required: true
+        default: 'main'
+      DEVICE_PATH:
+        description: 'Specify your device path.'
+        required: true
+        default: 'device/nubia/P820F05'
+      DEVICE_NAME:
+        description: 'Specify your Device Codename.'
+        required: true
+        default: 'P820F05'
+      BUILD_TARGET:
+        description: 'Specify your Build Target'
+        required: true
+        default: 'vendorboot'
+        type: choice
+        options:
+          - boot
+          - recovery
+          - vendorboot
+      LDCHECK:
+        description: 'Path of blobs to check'
+        required: true
+        default: 'system/bin/qseecomd'
+      RECOVERY_TAR:
+        description: 'Release recovery.tar For Samsung devices'
+        required: false
+        default: false
+        type: boolean
+      RECOVERY_INSTALLER:
+        description: 'Include recovery installer zip'
+        type: boolean
+        required: true
+        default: false
 
-# Bootloader
-TARGET_BOOTLOADER_BOARD_NAME := ums9620_2h10
-TARGET_NO_BOOTLOADER := true
+jobs:
+  build:
+    name: Build OFRP by ${{ github.actor }}
+    runs-on: ubuntu-22.04
+    if: github.event.repository.owner.id == github.event.sender.id
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
 
-# Platform
-TARGET_BOARD_PLATFORM := ums9620
+      - name: Display Inputs
+        run: |
+          echo "::group::User Environment Variables"
+          echo "Displaying variables/inputs."
+          echo "Device Tree: ${{ github.event.inputs.DEVICE_TREE }}"
+          echo "Branch: ${{ github.event.inputs.DEVICE_TREE_BRANCH }}"
+          echo "Target: ${{ github.event.inputs.BUILD_TARGET }}"
+          echo "Include Recovery Installer: ${{ github.event.inputs.RECOVERY_INSTALLER }}"
+          echo "Release recovery.tar For Samsung devices: ${{ github.event.inputs.RECOVERY_TAR }}"
+          echo "::endgroup::"
 
-# Kernel & Boot Image (from vendor_boot_b.img, VNDRBOOT v4)
-BOARD_BOOT_HEADER_VERSION := 4
-BOARD_BOOTIMG_HEADER_VERSION := $(BOARD_BOOT_HEADER_VERSION)
-BOARD_KERNEL_BASE := 0x00000000
-BOARD_KERNEL_PAGESIZE := 4096
-BOARD_KERNEL_OFFSET := 0x00008000
-BOARD_RAMDISK_OFFSET := 0x05400000
-BOARD_KERNEL_TAGS_OFFSET := 0x00000100
-BOARD_DTB_OFFSET := 0x01F00000
-BOARD_KERNEL_IMAGE_NAME := Image
-BOARD_KERNEL_CMDLINE := console=ttyS1,115200n8 bootconfig
+      - name: Clean-up
+        uses: rokibhasansagar/slimhub_actions@main
 
-# DTB extracted from the stock vendor_boot (header v4 keeps the dtb inside vendor_boot)
-BOARD_MKBOOTIMG_ARGS += --dtb device/nubia/P820F05/prebuilt/dtb.img
-BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
+      - name: Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 24
 
-BOARD_MKBOOTIMG_ARGS += \
-    --header_version $(BOARD_BOOT_HEADER_VERSION) \
-    --pagesize $(BOARD_KERNEL_PAGESIZE) \
-    --kernel_offset $(BOARD_KERNEL_OFFSET) \
-    --ramdisk_offset $(BOARD_RAMDISK_OFFSET) \
-    --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
+      - name: Build Environment
+        run: |
+          sudo apt update
+          sudo apt -y upgrade
+          git clone https://gitlab.com/OrangeFox/misc/scripts
+          cd scripts
+          sudo bash setup/android_build_env.sh
+          df -h
 
-# Partitions
-BOARD_FLASH_BLOCK_SIZE := 262144
-BOARD_BOOTIMAGE_PARTITION_SIZE := 67108864
-BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 104857600
+      - name: Set-up Manifest
+        if: github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' || github.event.inputs.MANIFEST_BRANCH == '14.1'
+        run: |
+          mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
+          cd ${GITHUB_WORKSPACE}/OrangeFox
+          git config --global user.name "MustafaDev"
+          git config --global user.email "mustafa@example.com"
+          git clone https://gitlab.com/OrangeFox/sync.git
+          cd sync
+          ./orangefox_sync.sh --branch ${{ github.event.inputs.MANIFEST_BRANCH }} --path ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          df -h
 
-# Dynamic Partitions
-BOARD_SUPER_PARTITION_SIZE := 9126805504
-BOARD_SUPER_PARTITION_GROUPS := unisoc_dynamic_partitions
-BOARD_UNISOC_DYNAMIC_PARTITIONS_SIZE := 9122611200
-BOARD_UNISOC_DYNAMIC_PARTITIONS_PARTITION_LIST := \
-    system \
-    system_ext \
-    vendor \
-    odm \
-    product \
-    vendor_dlkm
+      - name: Clone Device Tree
+        run: |
+          rm -rf ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          mkdir -p ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          git clone ${{ github.event.inputs.DEVICE_TREE }} -b ${{ github.event.inputs.DEVICE_TREE_BRANCH }} ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
-# File systems
-TARGET_USERIMAGES_USE_EXT4 := true
-TARGET_USERIMAGES_USE_F2FS := true
-BOARD_HAS_LARGE_FILESYSTEM := true
-BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
-TARGET_COPY_OUT_VENDOR := vendor
+      - name: Building OrangeFox
+        run: |
+          set -o pipefail
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          set +e
+          source build/envsetup.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_VENDOR_BOOT_RECOVERY=1
+          set -e
+          lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng
+          mka adbd ${{ github.event.inputs.BUILD_TARGET }}image -j3 2>&1 | tee ${GITHUB_WORKSPACE}/build.log
 
-# Recovery
-BOARD_HAS_NO_SELECT_BUTTON := true
-BOARD_SUPPRESS_SECURE_ERASE := true
-TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
-TARGET_USES_MKE2FS := true
-TARGET_RECOVERY_FSTAB := device/nubia/P820F05/recovery/root/system/etc/recovery.fstab
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
-# Vendor Boot / Recovery
-TARGET_NO_KERNEL := true
-BOARD_USES_RECOVERY_AS_BOOT := false
-BOARD_RAMDISK_USE_LZ4 := true
-BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
-BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true
-BOARD_USES_GENERIC_KERNEL_IMAGE := false
+      - name: Export recovery ramdisk files
+        if: always()
+        run: |
+          OUT=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}
+          mkdir -p ${GITHUB_WORKSPACE}/ramdisk_export
+          cd "$OUT" || exit 0
+          ls -la > ${GITHUB_WORKSPACE}/ramdisk_export/out_listing.txt
+          find . -maxdepth 3 \( -name 'ramdisk*' -o -name '*.cpio*' -o -name 'vendor_ramdisk*' \) -exec ls -la {} \; >> ${GITHUB_WORKSPACE}/ramdisk_export/out_listing.txt
+          tar -czf ${GITHUB_WORKSPACE}/ramdisk_export/recovery_files.tar.gz \
+              $(ls -d recovery/root ramdisk* vendor_ramdisk* obj/PACKAGING/vendor_boot_intermediates 2>/dev/null) || true
+          ls -la ${GITHUB_WORKSPACE}/ramdisk_export
 
-# AVB
-BOARD_AVB_ENABLE := true
-BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS += --flags 3
+      - name: Upload recovery ramdisk files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-ramdisk
+          path: ramdisk_export/
+          if-no-files-found: ignore
 
-# Crypto
-PLATFORM_SECURITY_PATCH := 2026-05-05
-VENDOR_SECURITY_PATCH := 2026-05-05
-PLATFORM_VERSION := 16
-TW_INCLUDE_CRYPTO := true
-TW_INCLUDE_CRYPTO_FBE := true
-TW_INCLUDE_FBE_METADATA_DECRYPT := true
-BOARD_USES_METADATA_PARTITION := true
+      - name: Set Build Date # Output will be use in Release
+        run: |
+          echo "BUILD_DATE=$(date +%Y%m%d)" >> $GITHUB_ENV
+          DEVICE_TREE_URL="${{ github.event.inputs.DEVICE_TREE }}"
+          if [[ "${DEVICE_TREE_URL}" == *.git ]]; then
+            DEVICE_TREE_URL="${DEVICE_TREE_URL%.git}"
+          fi
+          echo "DEVICE_TREE_URL=${DEVICE_TREE_URL}" >> $GITHUB_ENV
 
-# TWRP / OrangeFox Configuration
-TW_THEME := portrait_hdpi
-TW_EXTRA_LANGUAGES :=
-TW_INCLUDE_NTFS_3G :=
-TW_EXCLUDE_TZDATA := true
-TW_EXCLUDE_LPDUMP := true
-TW_SCREEN_BLANK_ON_BOOT := true
-TW_INPUT_BLACKLIST := "hbtp_vm"
-TW_USE_TOOLBOX := true
-TW_INCLUDE_REPACKTOOLS := true
-TW_INCLUDE_RESETPROP := true
-TW_INCLUDE_LIBRESETPROP := true
-TW_EXCLUDE_DEFAULT_USB_INIT := true
-TARGET_RECOVERY_QCOM_RTC_FIX := false
+      - name: Check if Recovery Exist
+        run: |
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          if ls out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img 1> /dev/null 2>&1; then
+            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
+            echo "FILE_PATH=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
+            echo "MD5_IMG=$(md5sum out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img | head -n 1 | cut -d ' ' -f 1)" >> $GITHUB_ENV
+          elif [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/vendor_boot.img ] || [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery.img ] || [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/boot.img ]; then
+            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
+            echo "FILE_PATH=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
+            echo "MD5_IMG=N/A" >> $GITHUB_ENV
+          else
+            echo "Recovery out directory is empty or target image was not produced."
+            exit 1
+          fi
 
-# OrangeFox Brightness
-TW_MAX_BRIGHTNESS := 255
-TW_DEFAULT_BRIGHTNESS := 120
+      - name: Rename the Recovery
+        run: |
+          cd ${{ env.FILE_PATH }}/
+          if ls OrangeFox*.img 1> /dev/null 2>&1; then
+            if [ "${{ github.event.inputs.BUILD_TARGET }}" = "boot" ]; then
+              mv -f OrangeFox*.img boot.img
+              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "recovery" ]; then
+              mv -f OrangeFox*.img recovery.img
+              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "vendorboot" ]; then
+              mv -f OrangeFox*.img vendor_boot.img
+              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
+            fi
+          else
+            if [ "${{ github.event.inputs.BUILD_TARGET }}" = "vendorboot" ] && [ -f vendor_boot.img ]; then
+              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "recovery" ] && [ -f recovery.img ]; then
+              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "boot" ] && [ -f boot.img ]; then
+              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
+            fi
+          fi
+        continue-on-error: true
+
+      - name: Include Recovery Installer
+        run: |
+          if [ "${{ github.event.inputs.RECOVERY_INSTALLER }}" = "true" ] && [ -n "${{ env.RECOVERY_TYPE }}" ]; then
+            cd ${{ env.FILE_PATH }}/
+            wget -q https://github.com/kinguser981/recovery-installer/releases/download/11256427880/recovery-installer.zip || true
+            if [ -f recovery-installer.zip ] && [ -f "${{ env.RECOVERY_TYPE }}.img" ]; then
+              zip -ur recovery-installer.zip ${{ env.RECOVERY_TYPE }}.img || true
+            fi
+          fi
+        continue-on-error: true
+
+      - name: Recovery to tar for Samsung devices
+        run: |
+          if [ "${{ github.event.inputs.RECOVERY_TAR }}" = "true" ] && [ -n "${{ env.RECOVERY_TYPE }}" ] && [ -f "${{ env.RECOVERY_TYPE }}.img" ]; then
+            cd ${{ env.FILE_PATH }}/
+            tar -cvf ${{ env.RECOVERY_TYPE }}.tar ${{ env.RECOVERY_TYPE }}.img
+          fi
+        continue-on-error: true
+
+      - name: Upload to Release
+        if: env.CHECK_IMG_IS_OK == 'true'
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            ${{ env.FILE_PATH }}/${{ env.RECOVERY_TYPE }}.img
+            ${{ env.FILE_PATH }}/${{ env.RECOVERY_TYPE }}.tar
+            ${{ env.FILE_PATH }}/recovery-installer.zip
+            ${{ env.FILE_PATH }}/OrangeFox*.zip
+          name: Unofficial OrangeFox for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
+          tag_name: ${{ github.run_id }}
+          body: |
+            Build: ${{ github.event.inputs.MANIFEST_BRANCH }}
+            Device: [Device Tree/Branch](${{ github.event.inputs.DEVICE_TREE }}/tree/${{ github.event.inputs.DEVICE_TREE_BRANCH }})
+            Commit: Most recent [commit](${{ github.event.inputs.DEVICE_TREE }}/commit/${{ env.COMMIT_ID }}) during building.
+        continue-on-error: true
+
+      - name: Run LDCheck
+        run: |
+          if [ -d "${{ github.workspace }}/tools" ] && [ -n "${{ env.FILE_PATH }}" ]; then
+            cd ${{ github.workspace }}/tools
+            mv -n libneeds ${{ env.FILE_PATH }}/recovery/root/ 2>/dev/null || true
+            mv -n ldcheck ${{ env.FILE_PATH }}/recovery/root/ 2>/dev/null || true
+            if [ -f "${{ env.FILE_PATH }}/recovery/root/ldcheck" ]; then
+              cd ${{ env.FILE_PATH }}/recovery/root/
+              python3 ldcheck -p system/lib64:vendor/lib64:system/lib:vendor/lib -d ${{ github.event.inputs.LDCHECK }} || true
+            fi
+          fi
+        continue-on-error: true
