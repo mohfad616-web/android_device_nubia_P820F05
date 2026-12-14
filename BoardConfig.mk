@@ -15,7 +15,7 @@ TARGET_NO_BOOTLOADER := true
 # Platform
 TARGET_BOARD_PLATFORM := ums9620
 
-# Kernel & Boot Image (from vendor_boot_b.img, VNDRBOOT v4)
+# Kernel & Boot Image (vendor_boot v4)
 BOARD_BOOT_HEADER_VERSION := 4
 BOARD_BOOTIMG_HEADER_VERSION := $(BOARD_BOOT_HEADER_VERSION)
 BOARD_KERNEL_BASE := 0x00000000
@@ -27,11 +27,12 @@ BOARD_DTB_OFFSET := 0x01F00000
 BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_CMDLINE := console=ttyS1,115200n8 bootconfig
 
-# DTB extracted from the stock vendor_boot (header v4 keeps the dtb inside vendor_boot)
-BOARD_MKBOOTIMG_ARGS += --dtb device/nubia/P820F05/prebuilt/dtb.img
-BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
-
+# DTB
+BOARD_PREBUILT_DTBIMAGE_DIR := $(LOCAL_PATH)/prebuilt
+BOARD_INCLUDE_RECOVERY_DTBO := false
 BOARD_MKBOOTIMG_ARGS += \
+    --dtb $(LOCAL_PATH)/prebuilt/dtb.img \
+    --dtb_offset $(BOARD_DTB_OFFSET) \
     --header_version $(BOARD_BOOT_HEADER_VERSION) \
     --pagesize $(BOARD_KERNEL_PAGESIZE) \
     --kernel_offset $(BOARD_KERNEL_OFFSET) \
@@ -67,7 +68,7 @@ BOARD_HAS_NO_SELECT_BUTTON := true
 BOARD_SUPPRESS_SECURE_ERASE := true
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 TARGET_USES_MKE2FS := true
-TARGET_RECOVERY_FSTAB := device/nubia/P820F05/recovery/root/system/etc/recovery.fstab
+TARGET_RECOVERY_FSTAB := $(LOCAL_PATH)/recovery/root/system/etc/recovery.fstab
 
 # Vendor Boot / Recovery
 TARGET_NO_KERNEL := true
@@ -75,7 +76,7 @@ BOARD_USES_RECOVERY_AS_BOOT := false
 BOARD_RAMDISK_USE_LZ4 := true
 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true
-BOARD_USES_GENERIC_KERNEL_IMAGE := false
+BOARD_USES_GENERIC_KERNEL_IMAGE := true
 
 # AVB
 BOARD_AVB_ENABLE := true
@@ -90,10 +91,10 @@ TW_INCLUDE_CRYPTO_FBE := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
 BOARD_USES_METADATA_PARTITION := true
 
-# TWRP / OrangeFox Configuration
+# TWRP Configuration
 TW_THEME := portrait_hdpi
-TW_EXTRA_LANGUAGES :=
-TW_INCLUDE_NTFS_3G :=
+TW_EXTRA_LANGUAGES := false
+TW_INCLUDE_NTFS_3G := true
 TW_EXCLUDE_TZDATA := true
 TW_EXCLUDE_LPDUMP := true
 TW_SCREEN_BLANK_ON_BOOT := true
@@ -104,7 +105,3 @@ TW_INCLUDE_RESETPROP := true
 TW_INCLUDE_LIBRESETPROP := true
 TW_EXCLUDE_DEFAULT_USB_INIT := true
 TARGET_RECOVERY_QCOM_RTC_FIX := false
-
-# OrangeFox Brightness
-TW_MAX_BRIGHTNESS := 255
-TW_DEFAULT_BRIGHTNESS := 120
