@@ -55,6 +55,12 @@ jobs:
             imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 python-is-python3 tar curl unzip
           sudo apt-get clean
 
+      - name: Install OpenJDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '11'
+
       - name: Install repo
         run: |
           mkdir -p ~/bin
@@ -81,10 +87,19 @@ jobs:
             repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
           fi
 
+          mkdir -p .repo/local_manifests
+          cat << 'EOF' > .repo/local_manifests/remove_prebuilts.xml
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <remove-project name="platform/prebuilts/rust" />
+            <remove-project name="platform/prebuilts/sdk" />
+          </manifest>
+          EOF
+
           for i in 1 2 3; do
             echo "=== Repo sync attempt $i ==="
             df -h
-            if repo sync -c -j2 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
+            if repo sync -c -j1 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
               break
             fi
             if [ "$i" -eq 3 ]; then
