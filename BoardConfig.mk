@@ -27,7 +27,7 @@ BOARD_KERNEL_CMDLINE := console=ttyS1,115200n8 bootconfig
 
 BOARD_INCLUDE_RECOVERY_DTBO := false
 BOARD_MKBOOTIMG_ARGS += \
-    --dtb $(LOCAL_PATH)/prebuilt/dtb.img \
+    --dtb device/nubia/P820F05/prebuilt/dtb.img \
     --dtb_offset $(BOARD_DTB_OFFSET) \
     --header_version $(BOARD_BOOT_HEADER_VERSION) \
     --pagesize $(BOARD_KERNEL_PAGESIZE) \
