@@ -88,67 +88,69 @@ jobs:
           fi
 
           mkdir -p .repo/local_manifests
-          python3 - << 'PYEOF'
-import xml.etree.ElementTree as ET
-import glob
+          cat << 'EOF' > prune_gen.py
+          import xml.etree.ElementTree as ET
+          import glob
 
-manifest_files = glob.glob(".repo/manifests/**/*.xml", recursive=True) + glob.glob(".repo/manifests/*.xml")
-projects = set()
-for mf in manifest_files:
-    try:
-        tree = ET.parse(mf)
-        for elem in tree.iter("project"):
-            name = elem.attrib.get("name")
-            if name:
-                projects.add(name)
-    except Exception:
-        pass
+          manifest_files = glob.glob(".repo/manifests/**/*.xml", recursive=True) + glob.glob(".repo/manifests/*.xml")
+          projects = set()
+          for mf in manifest_files:
+              try:
+                  tree = ET.parse(mf)
+                  for elem in tree.iter("project"):
+                      name = elem.attrib.get("name")
+                      if name:
+                          projects.add(name)
+              except Exception:
+                  pass
 
-prefixes = (
-    "platform/prebuilts/rust",
-    "platform/prebuilts/sdk",
-    "platform/prebuilts/clang/host/linux-x86",
-    "platform/prebuilts/vndk/",
-    "platform/prebuilts/gcc/",
-    "platform/prebuilts/go/",
-    "platform/prebuilts/python/",
-    "platform/prebuilts/ndk",
-    "platform/prebuilts/abi-dumps/",
-    "platform/prebuilts/qemu-kernel",
-    "platform/prebuilts/tools",
-    "platform/external/chromium",
-    "platform/external/llvm",
-    "platform/external/rust",
-    "platform/external/tensorflow",
-    "platform/external/v8",
-    "platform/external/webrtc",
-    "platform/external/angle",
-    "platform/external/mesa3d",
-    "platform/external/flutter",
-    "platform/external/dart",
-    "platform/external/nodejs",
-    "platform/cts",
-    "platform/developers",
-    "platform/development",
-    "platform/pdk",
-    "platform/platform_testing",
-    "platform/test",
-    "platform/toolchain/",
-    "platform/packages/apps/",
-    "platform/frameworks/base",
-)
+          prefixes = (
+              "platform/prebuilts/rust",
+              "platform/prebuilts/sdk",
+              "platform/prebuilts/clang/host/linux-x86",
+              "platform/prebuilts/vndk/",
+              "platform/prebuilts/gcc/",
+              "platform/prebuilts/go/",
+              "platform/prebuilts/python/",
+              "platform/prebuilts/ndk",
+              "platform/prebuilts/abi-dumps/",
+              "platform/prebuilts/qemu-kernel",
+              "platform/prebuilts/tools",
+              "platform/external/chromium",
+              "platform/external/llvm",
+              "platform/external/rust",
+              "platform/external/tensorflow",
+              "platform/external/v8",
+              "platform/external/webrtc",
+              "platform/external/angle",
+              "platform/external/mesa3d",
+              "platform/external/flutter",
+              "platform/external/dart",
+              "platform/external/nodejs",
+              "platform/cts",
+              "platform/developers",
+              "platform/development",
+              "platform/pdk",
+              "platform/platform_testing",
+              "platform/test",
+              "platform/toolchain/",
+              "platform/packages/apps/",
+              "platform/frameworks/base",
+          )
 
-removed = sorted([p for p in projects if p.startswith(prefixes)])
+          removed = sorted([p for p in projects if p.startswith(prefixes)])
 
-root = ET.Element("manifest")
-for r in removed:
-    ET.SubElement(root, "remove-project", name=r)
+          root = ET.Element("manifest")
+          for r in removed:
+              ET.SubElement(root, "remove-project", name=r)
 
-tree = ET.ElementTree(root)
-ET.indent(tree, space="  ")
-tree.write(".repo/local_manifests/prune.xml", encoding="utf-8", xml_declaration=True)
-print(f"Generated prune.xml with {len(removed)} removed projects.")
-PYEOF
+          tree = ET.ElementTree(root)
+          ET.indent(tree, space="  ")
+          tree.write(".repo/local_manifests/prune.xml", encoding="utf-8", xml_declaration=True)
+          print(f"Generated prune.xml with {len(removed)} removed projects.")
+          EOF
+          python3 prune_gen.py
+          rm -f prune_gen.py
 
           for i in 1 2 3; do
             echo "=== Repo sync attempt $i ==="
