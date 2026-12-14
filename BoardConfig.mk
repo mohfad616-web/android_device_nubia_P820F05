@@ -28,7 +28,7 @@ BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_CMDLINE := console=ttyS1,115200n8 bootconfig
 
 # DTB extracted from the stock vendor_boot (header v4 keeps the dtb inside vendor_boot)
-BOARD_MKBOOTIMG_ARGS += --dtb $(LOCAL_PATH)/prebuilt/dtb.img
+BOARD_MKBOOTIMG_ARGS += --dtb device/nubia/P820F05/prebuilt/dtb.img
 BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
 
 BOARD_MKBOOTIMG_ARGS += \
@@ -65,7 +65,7 @@ BOARD_HAS_NO_SELECT_BUTTON := true
 BOARD_SUPPRESS_SECURE_ERASE := true
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 TARGET_USES_MKE2FS := true
-TARGET_RECOVERY_FSTAB := $(LOCAL_PATH)/recovery/root/system/etc/recovery.fstab
+TARGET_RECOVERY_FSTAB := device/nubia/P820F05/recovery/root/system/etc/recovery.fstab
 
 # Vendor Boot / Recovery
 TARGET_NO_KERNEL := true
