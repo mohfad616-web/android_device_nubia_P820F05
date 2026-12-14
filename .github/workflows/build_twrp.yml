@@ -1,31 +1,210 @@
-name: OrangeFox - Builder
+name: OrangeFox Recovery Build
 
 on:
   workflow_dispatch:
+    inputs:
+      MANIFEST_URL:
+        description: 'MANIFEST_URL'
+        required: true
+        default: 'https://gitlab.com/OrangeFox/Manifest.git'
+      MANIFEST_BRANCH:
+        description: 'OrangeFox Branch (e.g. fox_16.0 or auto)'
+        required: true
+        default: 'auto'
+      DEVICE_PATH:
+        description: 'DEVICE_PATH'
+        required: true
+        default: 'device/nubia/P820F05'
+      DEVICE_NAME:
+        description: 'DEVICE_NAME'
+        required: true
+        default: 'P820F05'
+      MAKEFILE_NAME:
+        description: 'MAKEFILE_NAME'
+        required: true
+        default: 'twrp_P820F05'
+      BUILD_TARGET:
+        description: 'BUILD_TARGET (vendorboot or recovery)'
+        required: true
+        default: 'vendorboot'
 
 jobs:
   build:
-    name: 🦊 Building OrangeFox Recovery
-    runs-on: ubuntu-latest
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Checkout
+      - name: Check Out Device Tree
         uses: actions/checkout@v4
 
-      - name: OrangeFox Build
-        uses: UWU-TEAM/UWU-OrangeFox-Builder@v1.0.0
+      - name: Free Disk Space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules /usr/local/share/chromium /usr/share/swift || true
+          sudo apt-get clean
+          df -h
+
+      - name: Prepare the environment
+        run: |
+          sudo apt update
+          DEBIAN_FRONTEND=noninteractive sudo apt install -yq \
+            gperf gcc-multilib gcc-10-multilib g++-multilib g++-10-multilib \
+            libc6-dev lib32ncurses-dev x11proto-core-dev libx11-dev tree lib32z-dev libgl1-mesa-dev libxml2-utils \
+            xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libsdl1.2-dev \
+            build-essential libgtk-3-dev libglu1-mesa-dev freeglut3-dev git libxml2 lzop pngcrush schedtool squashfs-tools \
+            imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 python-is-python3 tar curl unzip
+          sudo apt-get clean
+
+      - name: Install OpenJDK
+        uses: actions/setup-java@v4
         with:
-          USER_NAME: 'MustafaDev'
-          USER_EMAIL: 'mustafa@example.com'
-          DEVICE_TREE: 'https://github.com/mohfad616-web/android_device_nubia_P820F05'
-          DEVICE_TREE_BRANCH: 'main'
-          DEVICE_PATH: 'device/nubia/P820F05'
-          DEVICE_NAME: 'P820F05'
-          BUILD_TARGET: 'vendorboot'
-          TG_CHAT_ID: '${{ secrets.TG_CHAT_ID }}'
-          TG_TOKEN: '${{ secrets.TG_TOKEN }}'
-          MAINTAINER_URL: 'https://i.ibb.co.com/8gyjXq06/maintainer.png'
-          GH_RELEASE: 'true'
+          distribution: 'zulu'
+          java-version: '11'
+
+      - name: Install repo
+        run: |
+          mkdir -p ~/bin
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          sudo ln -sf ~/bin/repo /usr/bin/repo
+
+      - name: Sync OrangeFox Sources
+        id: pwd
+        run: |
+          set -e
+          mkdir -p workspace/fox_src
+          echo "workspace-folder=$(pwd)/workspace" >> $GITHUB_OUTPUT
+          git config --global user.name "MustafaDev"
+          git config --global user.email "mustafa@example.com"
+          git config --global http.postBuffer 524288000
+          git config --global http.lowSpeedLimit 0
+          git config --global http.lowSpeedTime 999999
+
+          cd workspace/fox_src
+          if [ -z "${{ inputs.MANIFEST_BRANCH }}" ] || [ "${{ inputs.MANIFEST_BRANCH }}" = "auto" ]; then
+            repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }}
+          else
+            repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+          fi
+
+          mkdir -p .repo/local_manifests
+          cat << 'EOF' > prune_gen.py
+          import xml.etree.ElementTree as ET
+          import glob
+
+          manifest_files = glob.glob(".repo/manifests/**/*.xml", recursive=True) + glob.glob(".repo/manifests/*.xml")
+          projects = set()
+          for mf in manifest_files:
+              try:
+                  tree = ET.parse(mf)
+                  for elem in tree.iter("project"):
+                      name = elem.attrib.get("name")
+                      if name:
+                          projects.add(name)
+              except Exception:
+                  pass
+
+          prefixes = (
+              "platform/prebuilts/rust",
+              "platform/prebuilts/sdk",
+              "platform/prebuilts/clang/host/linux-x86",
+              "platform/prebuilts/vndk/",
+              "platform/prebuilts/gcc/",
+              "platform/prebuilts/go/",
+              "platform/prebuilts/python/",
+              "platform/prebuilts/ndk",
+              "platform/prebuilts/abi-dumps/",
+              "platform/prebuilts/qemu-kernel",
+              "platform/prebuilts/tools",
+              "platform/external/chromium",
+              "platform/external/llvm",
+              "platform/external/rust",
+              "platform/external/tensorflow",
+              "platform/external/v8",
+              "platform/external/webrtc",
+              "platform/external/angle",
+              "platform/external/mesa3d",
+              "platform/external/flutter",
+              "platform/external/dart",
+              "platform/external/nodejs",
+              "cts/",
+              "platform/developers",
+              "platform/development",
+              "platform/pdk",
+              "platform/platform_testing",
+              "platform/test",
+              "platform/toolchain/",
+              "platform/packages/apps/",
+              "platform/frameworks/base",
+          )
+
+          removed = sorted([p for p in projects if p.startswith(prefixes)])
+
+          root = ET.Element("manifest")
+          for r in removed:
+              ET.SubElement(root, "remove-project", name=r)
+
+          tree = ET.ElementTree(root)
+          ET.indent(tree, space="  ")
+          tree.write(".repo/local_manifests/prune.xml", encoding="utf-8", xml_declaration=True)
+          print(f"Generated prune.xml with {len(removed)} removed projects.")
+          EOF
+          python3 prune_gen.py
+          rm -f prune_gen.py
+
+          for i in 1 2 3; do
+            echo "=== Repo sync attempt $i ==="
+            df -h
+            if timeout 1200 repo sync -c -j2 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
+              break
+            fi
+            rm -rf .repo/project-objects
+            if [ "$i" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 5
+          done
+
+          rm -rf .repo/project-objects
+          find . -path "./.repo" -prune -o -name ".git" -type d -exec rm -rf {} + 2>/dev/null || true
+          df -h
+          ls -la build/envsetup.sh
+
+      - name: Copy Device Tree to Workspace
+        run: |
+          set -e
+          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}
+          cp -r prebuilt recovery *.mk *.sh ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}/
+
+      - name: Building OrangeFox
+        working-directory: ${{ steps.pwd.outputs.workspace-folder }}/fox_src
+        run: |
+          set -e
+          source build/envsetup.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          source ${{ inputs.DEVICE_PATH }}/vendorsetup.sh
+          lunch ${{ inputs.MAKEFILE_NAME }}-eng
+          rm -rf out/target/product/${{ inputs.DEVICE_NAME }}/recovery
+          mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
+          cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
+          mka ${{ inputs.BUILD_TARGET }}image -j4
+          cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
+          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/release_assets
+          for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
+            if [ -s "$f" ]; then
+              cp -f "$f" ${{ steps.pwd.outputs.workspace-folder }}/release_assets/
+            fi
+          done
+
+      - name: Upload to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: workspace/release_assets/*
+          name: OrangeFox-${{ inputs.DEVICE_NAME }}-${{ github.run_id }}
+          tag_name: ${{ github.run_id }}
+          body: |
+            Manifest: ${{ inputs.MANIFEST_BRANCH }}
+            Device: ${{ inputs.DEVICE_NAME }}
+            Target: ${{ inputs.BUILD_TARGET }}.img
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
