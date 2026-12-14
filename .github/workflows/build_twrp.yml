@@ -1,209 +1,230 @@
-name: OrangeFox Recovery Build
+name: OrangeFox - Build
 
 on:
   workflow_dispatch:
     inputs:
-      MANIFEST_URL:
-        description: 'MANIFEST_URL'
-        required: true
-        default: 'https://gitlab.com/OrangeFox/Manifest.git'
       MANIFEST_BRANCH:
-        description: 'OrangeFox Branch (e.g. fox_16.0 or auto)'
+        description: 'OrangeFox Branch'
         required: true
-        default: 'auto'
+        default: '12.1'
+        type: choice
+        options:
+          - 14.1
+          - 12.1
+          - 11.0
+      DEVICE_TREE:
+        description: 'Custom Recovery Tree'
+        required: true
+        default: 'https://github.com/mohfad616-web/android_device_nubia_P820F05'
+      DEVICE_TREE_BRANCH:
+        description: 'Custom Recovery Tree Branch'
+        required: true
+        default: 'main'
       DEVICE_PATH:
-        description: 'DEVICE_PATH'
+        description: 'Specify your device path.'
         required: true
         default: 'device/nubia/P820F05'
       DEVICE_NAME:
-        description: 'DEVICE_NAME'
+        description: 'Specify your Device Codename.'
         required: true
         default: 'P820F05'
-      MAKEFILE_NAME:
-        description: 'MAKEFILE_NAME'
-        required: true
-        default: 'twrp_P820F05'
       BUILD_TARGET:
-        description: 'BUILD_TARGET (vendorboot or recovery)'
+        description: 'Specify your Build Target'
         required: true
         default: 'vendorboot'
+        type: choice
+        options:
+          - boot
+          - recovery
+          - vendorboot
+      LDCHECK:
+        description: 'Path of blobs to check'
+        required: true
+        default: 'system/bin/qseecomd'
+      RECOVERY_TAR:
+        description: 'Release recovery.tar For Samsung devices'
+        required: false
+        default: false
+        type: boolean
+      RECOVERY_INSTALLER:
+        description: 'Include recovery installer zip'
+        type: boolean
+        required: true
+        default: false
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: Build OFRP by ${{ github.actor }}
+    runs-on: ubuntu-latest
+    if: github.event.repository.owner.id == github.event.sender.id
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     permissions:
       contents: write
     steps:
-      - name: Check Out Device Tree
-        uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v3
 
-      - name: Free Disk Space
+      - name: Display Inputs
         run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/node_modules /usr/local/share/chromium /usr/share/swift || true
-          sudo apt-get clean
-          df -h
+          echo "::group::User Environment Variables"
+          echo "Displaying variables/inputs."
+          echo "Device Tree: ${{ github.event.inputs.DEVICE_TREE }}"
+          echo "Branch: ${{ github.event.inputs.DEVICE_TREE_BRANCH }}"
+          echo "Target: ${{ github.event.inputs.BUILD_TARGET }}"
+          echo "Include Recovery Installer: ${{ github.event.inputs.RECOVERY_INSTALLER }}"
+          echo "Release recovery.tar For Samsung devices: ${{ github.event.inputs.RECOVERY_TAR }}"
+          echo "::endgroup::"
 
-      - name: Prepare the environment
+      - name: Clean-up
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 24
+
+      - name: Build Environment
         run: |
           sudo apt update
-          DEBIAN_FRONTEND=noninteractive sudo apt install -yq \
-            gperf gcc-multilib gcc-10-multilib g++-multilib g++-10-multilib \
-            libc6-dev lib32ncurses-dev x11proto-core-dev libx11-dev tree lib32z-dev libgl1-mesa-dev libxml2-utils \
-            xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libsdl1.2-dev \
-            build-essential libgtk-3-dev libglu1-mesa-dev freeglut3-dev git libxml2 lzop pngcrush schedtool squashfs-tools \
-            imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libncurses6 python3 python-is-python3 tar curl unzip
-          sudo apt-get clean
+          sudo apt -y upgrade
+          git clone https://gitlab.com/OrangeFox/misc/scripts
+          cd scripts
+          sudo bash setup/android_build_env.sh
+          df -h
 
-      - name: Install OpenJDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '11'
-
-      - name: Install repo
+      - name: Set-up Manifest
+        if: github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' || github.event.inputs.MANIFEST_BRANCH == '14.1'
         run: |
-          mkdir -p ~/bin
-          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
-          chmod a+x ~/bin/repo
-          sudo ln -sf ~/bin/repo /usr/bin/repo
-
-      - name: Sync OrangeFox Sources
-        id: pwd
-        run: |
-          set -e
-          mkdir -p workspace/fox_src
-          echo "workspace-folder=$(pwd)/workspace" >> $GITHUB_OUTPUT
+          mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
+          cd ${GITHUB_WORKSPACE}/OrangeFox
           git config --global user.name "MustafaDev"
           git config --global user.email "mustafa@example.com"
-          git config --global http.postBuffer 524288000
-          git config --global http.lowSpeedLimit 0
-          git config --global http.lowSpeedTime 999999
-
-          cd workspace/fox_src
-          if [ -z "${{ inputs.MANIFEST_BRANCH }}" ] || [ "${{ inputs.MANIFEST_BRANCH }}" = "auto" ]; then
-            repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }}
-          else
-            repo init --depth=1 --no-repo-verify -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
-          fi
-
-          mkdir -p .repo/local_manifests
-          cat << 'EOF' > prune_gen.py
-          import xml.etree.ElementTree as ET
-          import glob
-
-          manifest_files = glob.glob(".repo/manifests/**/*.xml", recursive=True) + glob.glob(".repo/manifests/*.xml")
-          projects = set()
-          for mf in manifest_files:
-              try:
-                  tree = ET.parse(mf)
-                  for elem in tree.iter("project"):
-                      name = elem.attrib.get("name")
-                      if name:
-                          projects.add(name)
-              except Exception:
-                  pass
-
-          prefixes = (
-              "platform/prebuilts/rust",
-              "platform/prebuilts/sdk",
-              "platform/prebuilts/clang/host/linux-x86",
-              "platform/prebuilts/vndk/",
-              "platform/prebuilts/gcc/",
-              "platform/prebuilts/go/",
-              "platform/prebuilts/python/",
-              "platform/prebuilts/ndk",
-              "platform/prebuilts/abi-dumps/",
-              "platform/prebuilts/qemu-kernel",
-              "platform/prebuilts/tools",
-              "platform/external/chromium",
-              "platform/external/llvm",
-              "platform/external/rust",
-              "platform/external/tensorflow",
-              "platform/external/v8",
-              "platform/external/webrtc",
-              "platform/external/angle",
-              "platform/external/mesa3d",
-              "platform/external/flutter",
-              "platform/external/dart",
-              "platform/external/nodejs",
-              "cts/",
-              "platform/development",
-              "platform/pdk",
-              "platform/platform_testing",
-              "platform/test",
-              "platform/toolchain/",
-              "platform/packages/apps/",
-              "platform/frameworks/base",
-          )
-
-          removed = sorted([p for p in projects if p.startswith(prefixes)])
-
-          root = ET.Element("manifest")
-          for r in removed:
-              ET.SubElement(root, "remove-project", name=r)
-
-          tree = ET.ElementTree(root)
-          ET.indent(tree, space="  ")
-          tree.write(".repo/local_manifests/prune.xml", encoding="utf-8", xml_declaration=True)
-          print(f"Generated prune.xml with {len(removed)} removed projects.")
-          EOF
-          python3 prune_gen.py
-          rm -f prune_gen.py
-
-          for i in 1 2 3; do
-            echo "=== Repo sync attempt $i ==="
-            df -h
-            if timeout 1200 repo sync -c -j2 --optimized-fetch --prune --force-sync --no-clone-bundle --no-tags; then
-              break
-            fi
-            rm -rf .repo/project-objects
-            if [ "$i" -eq 3 ]; then
-              exit 1
-            fi
-            sleep 5
-          done
-
-          rm -rf .repo/project-objects
-          find . -path "./.repo" -prune -o -name ".git" -type d -exec rm -rf {} + 2>/dev/null || true
+          git clone https://gitlab.com/OrangeFox/sync.git
+          cd sync
+          ./orangefox_sync.sh --branch ${{ github.event.inputs.MANIFEST_BRANCH }} --path ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
           df -h
-          ls -la build/envsetup.sh
 
-      - name: Copy Device Tree to Workspace
+      - name: Clone Device Tree
         run: |
-          set -e
-          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}
-          cp -r prebuilt recovery *.mk *.sh ${{ steps.pwd.outputs.workspace-folder }}/fox_src/${{ inputs.DEVICE_PATH }}/
+          rm -rf ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          mkdir -p ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          git clone ${{ github.event.inputs.DEVICE_TREE }} -b ${{ github.event.inputs.DEVICE_TREE_BRANCH }} ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/${{ github.event.inputs.DEVICE_PATH }}
+          echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+      - name: Check Manifest Branch
+        uses: haya14busa/action-cond@v1
+        id: fox_branch
+        with:
+          cond: ${{ github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' }}
+          if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && rm -rf out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery && mkdir -p out/target/product/${{ github.event.inputs.DEVICE_NAME }} && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img
+          if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && rm -rf out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery && mkdir -p out/target/product/${{ github.event.inputs.DEVICE_NAME }} && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img && mka ${{ github.event.inputs.BUILD_TARGET }}image && cp -f ${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img
 
       - name: Building OrangeFox
-        working-directory: ${{ steps.pwd.outputs.workspace-folder }}/fox_src
         run: |
-          set -e
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          set +e
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
-          source ${{ inputs.DEVICE_PATH }}/vendorsetup.sh
-          lunch ${{ inputs.MAKEFILE_NAME }}-eng
-          rm -rf out/target/product/${{ inputs.DEVICE_NAME }}/recovery
-          mkdir -p out/target/product/${{ inputs.DEVICE_NAME }}
-          cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
-          mka ${{ inputs.BUILD_TARGET }}image -j4
-          cp -f ${{ inputs.DEVICE_PATH }}/prebuilt/dtb.img out/target/product/${{ inputs.DEVICE_NAME }}/dtb.img
-          mkdir -p ${{ steps.pwd.outputs.workspace-folder }}/release_assets
-          for f in out/target/product/${{ inputs.DEVICE_NAME }}/*.img; do
-            if [ -s "$f" ]; then
-              cp -f "$f" ${{ steps.pwd.outputs.workspace-folder }}/release_assets/
+          set -e
+          ${{ steps.fox_branch.outputs.value }}
+
+      - name: Set Build Date # Output will be use in Release
+        run: |
+          echo "BUILD_DATE=$(date +%Y%m%d)" >> $GITHUB_ENV
+          DEVICE_TREE_URL="${{ github.event.inputs.DEVICE_TREE }}"
+          if [[ "${DEVICE_TREE_URL}" == *.git ]]; then
+            DEVICE_TREE_URL="${DEVICE_TREE_URL%.git}"
+          fi
+          echo "DEVICE_TREE_URL=${DEVICE_TREE_URL}" >> $GITHUB_ENV
+
+      - name: Check if Recovery Exist
+        run: |
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          if ls out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img 1> /dev/null 2>&1; then
+            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
+            echo "FILE_PATH=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
+            echo "MD5_IMG=$(md5sum out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img | head -n 1 | cut -d ' ' -f 1)" >> $GITHUB_ENV
+          elif [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/vendor_boot.img ] || [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery.img ] || [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/boot.img ]; then
+            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
+            echo "FILE_PATH=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
+            echo "MD5_IMG=N/A" >> $GITHUB_ENV
+          else
+            echo "Recovery out directory is empty or target image was not produced."
+            exit 1
+          fi
+
+      - name: Rename the Recovery
+        run: |
+          cd ${{ env.FILE_PATH }}/
+          if ls OrangeFox*.img 1> /dev/null 2>&1; then
+            if [ "${{ github.event.inputs.BUILD_TARGET }}" = "boot" ]; then
+              mv -f OrangeFox*.img boot.img
+              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "recovery" ]; then
+              mv -f OrangeFox*.img recovery.img
+              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "vendorboot" ]; then
+              mv -f OrangeFox*.img vendor_boot.img
+              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
             fi
-          done
+          else
+            if [ "${{ github.event.inputs.BUILD_TARGET }}" = "vendorboot" ] && [ -f vendor_boot.img ]; then
+              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "recovery" ] && [ -f recovery.img ]; then
+              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
+            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "boot" ] && [ -f boot.img ]; then
+              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
+            fi
+          fi
+        continue-on-error: true
+
+      - name: Include Recovery Installer
+        run: |
+          if [ "${{ github.event.inputs.RECOVERY_INSTALLER }}" = "true" ] && [ -n "${{ env.RECOVERY_TYPE }}" ]; then
+            cd ${{ env.FILE_PATH }}/
+            wget -q https://github.com/kinguser981/recovery-installer/releases/download/11256427880/recovery-installer.zip || true
+            if [ -f recovery-installer.zip ] && [ -f "${{ env.RECOVERY_TYPE }}.img" ]; then
+              zip -ur recovery-installer.zip ${{ env.RECOVERY_TYPE }}.img || true
+            fi
+          fi
+        continue-on-error: true
+
+      - name: Recovery to tar for Samsung devices
+        run: |
+          if [ "${{ github.event.inputs.RECOVERY_TAR }}" = "true" ] && [ -n "${{ env.RECOVERY_TYPE }}" ] && [ -f "${{ env.RECOVERY_TYPE }}.img" ]; then
+            cd ${{ env.FILE_PATH }}/
+            tar -cvf ${{ env.RECOVERY_TYPE }}.tar ${{ env.RECOVERY_TYPE }}.img
+          fi
+        continue-on-error: true
 
       - name: Upload to Release
-        uses: softprops/action-gh-release@v2
+        if: env.CHECK_IMG_IS_OK == 'true'
+        uses: softprops/action-gh-release@v1
         with:
-          files: workspace/release_assets/*
-          name: OrangeFox-${{ inputs.DEVICE_NAME }}-${{ github.run_id }}
+          files: |
+            ${{ env.FILE_PATH }}/${{ env.RECOVERY_TYPE }}.img
+            ${{ env.FILE_PATH }}/${{ env.RECOVERY_TYPE }}.tar
+            ${{ env.FILE_PATH }}/recovery-installer.zip
+            ${{ env.FILE_PATH }}/OrangeFox*.zip
+          name: Unofficial OrangeFox for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
           tag_name: ${{ github.run_id }}
           body: |
-            Manifest: ${{ inputs.MANIFEST_BRANCH }}
-            Device: ${{ inputs.DEVICE_NAME }}
-            Target: ${{ inputs.BUILD_TARGET }}.img
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            Build: ${{ github.event.inputs.MANIFEST_BRANCH }}
+            Device: [Device Tree/Branch](${{ github.event.inputs.DEVICE_TREE }}/tree/${{ github.event.inputs.DEVICE_TREE_BRANCH }})
+            Commit: Most recent [commit](${{ github.event.inputs.DEVICE_TREE }}/commit/${{ env.COMMIT_ID }}) during building.
+        continue-on-error: true
+
+      - name: Run LDCheck
+        run: |
+          if [ -d "${{ github.workspace }}/tools" ] && [ -n "${{ env.FILE_PATH }}" ]; then
+            cd ${{ github.workspace }}/tools
+            mv -n libneeds ${{ env.FILE_PATH }}/recovery/root/ 2>/dev/null || true
+            mv -n ldcheck ${{ env.FILE_PATH }}/recovery/root/ 2>/dev/null || true
+            if [ -f "${{ env.FILE_PATH }}/recovery/root/ldcheck" ]; then
+              cd ${{ env.FILE_PATH }}/recovery/root/
+              python3 ldcheck -p system/lib64:vendor/lib64:system/lib:vendor/lib -d ${{ github.event.inputs.LDCHECK }} || true
+            fi
+          fi
+        continue-on-error: true
